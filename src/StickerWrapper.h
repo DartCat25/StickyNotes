@@ -83,10 +83,9 @@ private:
     void recreateWindow();
 
     QSize frameSize(uint32_t w, uint32_t h, float angle) const;
+    void applyFrame(QSize frame, QPointF center);
     void updateFrame();
-    void updateFrameAt(QPointF center);
     QPointF stickerCenter() const;
-    void moveWindow(QPoint pos);
     
     #ifdef Q_OS_LINUX
     void setupNative();
@@ -100,6 +99,7 @@ private:
 
     QPointF lastMousePos;
     QPointF dragOffset;
+    QSize dragFrame;
     bool dragging;
     bool resizing;
     bool applyingData;
