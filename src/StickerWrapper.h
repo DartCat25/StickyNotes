@@ -77,12 +77,16 @@ protected:
 private:
     void initWindow();
     void recreateWindow();
+
+    QSize frameSize(uint32_t w, uint32_t h, float angle) const;
+    void updateFrame();
+    void updateFrameAt(QPointF center);
+    QPointF stickerCenter() const;
+    void moveWindow(QPoint pos);
     
     #ifdef Q_OS_LINUX
     void setupNative();
     #endif
-
-    void rotate(float angle);
 
     Sticker* sticker;
     QGraphicsScene* scene;
@@ -91,7 +95,7 @@ private:
     const Config* config;
 
     QPointF lastMousePos;
-    QPointF pivot;
+    QPointF dragOffset;
     bool dragging;
     bool applyingData;
     

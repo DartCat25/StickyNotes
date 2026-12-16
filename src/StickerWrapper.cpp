@@ -18,6 +18,7 @@
 #include <qtransform.h>
 #include <qwidget.h>
 #include <cmath>
+#include <algorithm>
 
 #ifdef Q_OS_LINUX
 #include <QGuiApplication>
@@ -28,8 +29,14 @@
 #include <X11/extensions/shape.h>
 #endif
 
-#define WIDTH 412
-#define HEIGHT 412
+#define LEGACY_FRAME_SIZE 412
+#define LEGACY_STICKER_SIZE 300
+#define LEGACY_OFFSET ((LEGACY_FRAME_SIZE - LEGACY_STICKER_SIZE) / 2)
+
+#define FRAME_PADDING 2
+
+#define MIN_STICKER_WIDTH 100
+#define MIN_STICKER_HEIGHT 80
 
 constexpr double RAD2DEG = 180.0 / 3.141592653589;
 
@@ -53,14 +60,12 @@ StickerWrapper::StickerWrapper(uint32_t id, StackPos pos, QWidget* parent)
     setWindowFlags(Qt::FramelessWindowHint | Qt::Tool);
     #endif
     setMouseTracking(true);
-    resize(WIDTH, HEIGHT);
     setStyleSheet("background: transparent; border: none;");
 
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 
     scene = new QGraphicsScene(this); 
-    scene->setSceneRect(0, 0, WIDTH, HEIGHT);
     
     setRenderHint(QPainter::Antialiasing);
     setRenderHint(QPainter::SmoothPixmapTransform);
@@ -68,16 +73,13 @@ StickerWrapper::StickerWrapper(uint32_t id, StackPos pos, QWidget* parent)
     setScene(scene);
     
     sticker = new Sticker(this);
+    sticker->setMinimumSize(MIN_STICKER_WIDTH, MIN_STICKER_HEIGHT);
     proxy = scene->addWidget(sticker);
     sticker->move(0, 0);
 
     sticker->installEventFilter(this);
 
-    proxy->setTransformOriginPoint(sticker->rect().center());
-    proxy->setRotation(angle);
-
-    proxy->setPos(WIDTH/2 - sticker->width()/2, HEIGHT/2 - sticker->height()/2);
-
+    updateFrame();
     setStackPos(pos, false);
     initWindow();
 }
@@ -106,10 +108,14 @@ void StickerWrapper::applyData(const StickerData* data)
     setBackgroundColor(data->color);
     setText(QString::fromStdString(data->text));
 
+    QPointF center(
+        data->x + LEGACY_OFFSET + sticker->width() / 2.0,
+        data->y + LEGACY_OFFSET + sticker->height() / 2.0);
+
+    updateFrameAt(center);
+
     #ifdef Q_OS_LINUX
-    moveRaw(QPoint(data->x, data->y));
-    #else
-    move(data->x, data->y);
+    updateMask();
     #endif
 
     applyingData = false;
@@ -118,10 +124,11 @@ void StickerWrapper::applyData(const StickerData* data)
 StickerData StickerWrapper::getData()
 {
     StickerData data = {};
+    QPointF center = stickerCenter();
 
     data.id = id;
-    data.x = pos().x();
-    data.y = pos().y();
+    data.x = qRound(center.x() - LEGACY_OFFSET - sticker->width() / 2.0);
+    data.y = qRound(center.y() - LEGACY_OFFSET - sticker->height() / 2.0);
     data.w = sticker->width();
     data.h = sticker->height();
     data.rotation = angle;
@@ -167,12 +174,11 @@ void StickerWrapper::closeWindow()
 void StickerWrapper::startDragging(QPointF start)
 {
     lastMousePos = start;
+
     QTransform rotInvert = QTransform();
     rotInvert.rotate(-angle);
 
-    QPointF center = QPointF(WIDTH/2.0, HEIGHT/2.0);
-
-    pivot = rotInvert.map(start - pos() - center) + center;
+    dragOffset = rotInvert.map(start - stickerCenter());
 
     dragging = true;
 }
@@ -222,13 +228,25 @@ void StickerWrapper::setStackPos(StackPos pos, bool reInit)
 }
 StackPos StickerWrapper::getStackPos() {return stackPos;}
 
-void StickerWrapper::setAngle(float angle) { rotate(angle); }
+void StickerWrapper::setAngle(float angle)
+{
+    this->angle = angle;
+    updateFrame();
+
+    #ifdef Q_OS_LINUX
+    updateMask();
+    #endif
+}
 float StickerWrapper::getAngle() { return angle; }
 
 void StickerWrapper::setSize(uint32_t w, uint32_t h)
 {
+    w = std::max(w, (uint32_t)MIN_STICKER_WIDTH);
+    h = std::max(h, (uint32_t)MIN_STICKER_HEIGHT);
+
     sticker->resize(w, h);
-    proxy->setTransformOriginPoint(sticker->rect().center());
+    updateFrame();
+
     #ifdef Q_OS_LINUX
     updateMask();
     #endif
@@ -249,10 +267,67 @@ QString StickerWrapper::getText() {return sticker->getText();}
 
 // // Inner funcs
 
-void StickerWrapper::rotate(float angle)
+QSize StickerWrapper::frameSize(uint32_t w, uint32_t h, float angle) const
 {
+    QTransform transform;
+    transform.rotate(angle);
+
+    QRectF box = transform.mapRect(QRectF(0, 0, w, h));
+
+    int width = qCeil(box.width()) + FRAME_PADDING;
+    int height = qCeil(box.height()) + FRAME_PADDING;
+
+    // Same parity keeps the sticker center on a whole or half pixel
+    // matching the view, so integer window positions stay exact.
+    if ((width & 1) != (int)(w & 1))
+        ++width;
+    if ((height & 1) != (int)(h & 1))
+        ++height;
+
+    return QSize(width, height);
+}
+
+void StickerWrapper::updateFrame()
+{
+    QSize frame = frameSize(sticker->width(), sticker->height(), angle);
+
+    scene->setSceneRect(0, 0, frame.width(), frame.height());
+    resize(frame);
+
+    proxy->setTransformOriginPoint(
+        sticker->width() / 2.0,
+        sticker->height() / 2.0);
     proxy->setRotation(angle);
-    this->angle = angle;
+    proxy->setPos(
+        (frame.width() - sticker->width()) / 2.0,
+        (frame.height() - sticker->height()) / 2.0);
+}
+
+void StickerWrapper::updateFrameAt(QPointF center)
+{
+    updateFrame();
+
+    QPoint pos(
+        qRound(center.x() - width() / 2.0),
+        qRound(center.y() - height() / 2.0));
+
+    moveWindow(pos);
+}
+
+QPointF StickerWrapper::stickerCenter() const
+{
+    return QPointF(
+        pos().x() + width() / 2.0,
+        pos().y() + height() / 2.0);
+}
+
+void StickerWrapper::moveWindow(QPoint pos)
+{
+    #ifdef Q_OS_LINUX
+    moveRaw(pos);
+    #else
+    move(pos);
+    #endif
 }
 
 #ifdef Q_OS_LINUX
@@ -281,10 +356,12 @@ void StickerWrapper::updateMask()
 
 void StickerWrapper::notifyTransformChanged()
 {
+    StickerData data = getData();
+
     emit transformChanged(
-        pos().x(), pos().y(),
-        sticker->width(), sticker->height(),
-        angle);
+        data.x, data.y,
+        data.w, data.h,
+        data.rotation);
 }
 
 void StickerWrapper::notifyTextChanged()
@@ -401,44 +478,40 @@ void StickerWrapper::mouseMoveEvent(QMouseEvent *event)
     if ((event->buttons() & Qt::LeftButton) && dragging)
     {
         QPointF current = event->globalPosition();
-        QPointF curPos;
         QPointF vec = current - lastMousePos;
+        QPointF newCenter;
 
-        QPointF center = proxy->mapToScene(proxy->rect().center());
-        
-        
         if (config->sticker.rotationEnabled)
         {
             double newAngle = angle;
-            QTransform rotateTransf = QTransform();
             const PhysicsConfig& physics = config->physics;
             double maxAngle = physics.maxAngle;
 
             if (config->sticker.anchorAtGrab)
             {
-                double centerAngle = std::atan2(center.x() - pivot.x(), center.y() - pivot.y()) * RAD2DEG;
-        
+                double centerAngle = std::atan2(-dragOffset.x(), -dragOffset.y()) * RAD2DEG;
+
                 newAngle = std::min(std::max((angle - centerAngle) * physics.fade + centerAngle + vec.x() * physics.force, -maxAngle), maxAngle);
             }
             else
                 newAngle = std::min(std::max(angle * physics.fade + vec.x() * physics.force, -maxAngle), maxAngle);
-            
-            rotateTransf.rotate(newAngle);
-            curPos = current - rotateTransf.map(pivot - center) - center;
 
-            rotate(newAngle);
+            QTransform rotation;
+            rotation.rotate(newAngle);
+
+            newCenter = current - rotation.map(dragOffset);
+            angle = (float)newAngle;
         }
         else
         {
-            curPos = pos() + vec;
+            QTransform rotation;
+            rotation.rotate(angle);
+
+            newCenter = current - rotation.map(dragOffset);
         }
-        
-        
-        #ifdef  Q_OS_LINUX
-        moveRaw(curPos.toPoint());
-        #else
-        move(curPos.toPoint());
-        #endif
+
+        updateFrameAt(newCenter);
+
         lastMousePos = current;
         event->accept();
         return;
