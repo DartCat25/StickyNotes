@@ -19,6 +19,7 @@
 #include <QMenu>
 #include <QColorDialog>
 #include <QTimer>
+#include <cmath>
 #include <string>
 
 #define WIDTH 300
@@ -29,18 +30,23 @@
 
 #define TEXT_MARGIN 10
 
-#define SIZE_MARGIN 20
+#define RESIZE_MARGIN 8
+
+constexpr double RAD2DEG = 180.0 / 3.141592653589;
 
 // // Constructor / destructor
 
 Sticker::Sticker(StickerWrapper* parent) : QFrame()
 {
     wrapper = parent;
-    // scalingSide = 0;
+    header = nullptr;
+    textEdit = nullptr;
+    scalingSide = 0;
     
     setObjectName("Sticker");
     setBaseSize(WIDTH, HEIGHT);
     resize(WIDTH, HEIGHT);
+    setMouseTracking(true);
 
     QVBoxLayout* vbox = new QVBoxLayout(this);
     vbox->setContentsMargins(0, 0, 0, 0);
@@ -84,6 +90,8 @@ Sticker::Sticker(StickerWrapper* parent) : QFrame()
     textEdit->setSizePolicy(expand);
     textEdit->setMinimumSize(0, 0);
     textEdit->installEventFilter(this);
+    textEdit->viewport()->installEventFilter(this);
+    textEdit->viewport()->setMouseTracking(true);
 
     vbox->addWidget(textEdit, 1);
 
@@ -110,18 +118,81 @@ void Sticker::notifyRaise()
 
 bool Sticker::eventFilter(QObject* watched, QEvent* event)
 {
-    if (watched == header &&
-        (
-            event->type() == QEvent::MouseButtonPress
-            || event->type() == QEvent::MouseButtonRelease
-        ))
-    {
-        QMouseEvent* mouseEvent = (QMouseEvent*)event;
+    QWidget* source = qobject_cast<QWidget*>(watched);
+    bool isHeader = (watched == header);
+    bool isViewport = textEdit && source == textEdit->viewport();
 
-        if (event->type() == QEvent::MouseButtonPress)
-            header_pressed(mouseEvent);
-        else
-            header_released(mouseEvent);
+    if ((isHeader || isViewport) && source)
+    {
+        if (event->type() == QEvent::MouseButtonPress
+            || event->type() == QEvent::MouseMove
+            || event->type() == QEvent::MouseButtonRelease)
+        {
+            QMouseEvent* mouseEvent = (QMouseEvent*)event;
+            QPointF local = source->mapTo(this, mouseEvent->position().toPoint());
+            double rightEdge = source->mapTo(this, QPoint(source->width(), 0)).x();
+
+            if (event->type() == QEvent::MouseButtonPress
+                && mouseEvent->button() == Qt::LeftButton)
+            {
+                uint32_t sides = resizeSidesAt(local, rightEdge);
+
+                if (sides)
+                {
+                    scalingSide = sides;
+                    wrapper->startResizing(sides, mouseEvent->globalPosition());
+                    return true;
+                }
+
+                if (isHeader)
+                    header_pressed(mouseEvent);
+            }
+
+            if (event->type() == QEvent::MouseMove)
+            {
+                if (scalingSide)
+                {
+                    wrapper->resizeTo(mouseEvent->globalPosition());
+                    return true;
+                }
+
+                uint32_t sides = resizeSidesAt(local, rightEdge);
+
+                if (sides)
+                {
+                    source->setCursor(resizeCursor(sides));
+                    return true;
+                }
+
+                if (isHeader)
+                    source->unsetCursor();
+            }
+
+            if (event->type() == QEvent::MouseButtonRelease
+                && mouseEvent->button() == Qt::LeftButton)
+            {
+                if (scalingSide)
+                {
+                    wrapper->endResizing();
+                    scalingSide = 0;
+
+                    uint32_t sides = resizeSidesAt(local, rightEdge);
+
+                    if (sides)
+                        source->setCursor(resizeCursor(sides));
+                    else
+                        source->unsetCursor();
+
+                    return true;
+                }
+
+                if (isHeader)
+                    header_released(mouseEvent);
+            }
+        }
+
+        if (event->type() == QEvent::Leave && !scalingSide)
+            source->unsetCursor();
     }
 
     if (event->type() == QEvent::KeyPress)
@@ -142,77 +213,53 @@ bool Sticker::eventFilter(QObject* watched, QEvent* event)
 
 void Sticker::mousePressEvent(QMouseEvent* event)
 {
-    // if (event->button() == Qt::LeftButton)
-    // {
-    //     lastMousePos = event->position();
-    //     QPointF clickPos = event->position();
-    //     QSize sz = size();
+    if (event->button() == Qt::LeftButton)
+    {
+        uint32_t sides = resizeSidesAt(event->position());
 
-
-    //     if (clickPos.x() < SIZE_MARGIN)
-    //         scalingSide |= ScalingSide::LEFT;
-    //     else if (clickPos.x() > sz.width() - SIZE_MARGIN)
-    //         scalingSide |= ScalingSide::RIGHT;
-
-    //     if (clickPos.y() < SIZE_MARGIN)
-    //         scalingSide |= ScalingSide::TOP;
-    //     else if (clickPos.y() > sz.height() - SIZE_MARGIN)
-    //         scalingSide |= ScalingSide::BOTTOM;
-
-    //     if (scalingSide)
-    //         return;
-    // }
+        if (sides)
+        {
+            scalingSide = sides;
+            wrapper->startResizing(sides, event->globalPosition());
+            event->accept();
+            return;
+        }
+    }
 
     QFrame::mousePressEvent(event);
 }
 
 void Sticker::mouseMoveEvent(QMouseEvent* event)
 {
+    if (scalingSide)
+    {
+        wrapper->resizeTo(event->globalPosition());
+        event->accept();
+        return;
+    }
+
+    uint32_t sides = resizeSidesAt(event->position());
+
+    if (sides)
+    {
+        setCursor(resizeCursor(sides));
+        event->accept();
+        return;
+    }
+
+    unsetCursor();
     QFrame::mouseMoveEvent(event);
-    // if (!scalingSide)
-    // {
-    //     QFrame::mouseMoveEvent(event);
-    //     return;    
-    // }
-
-    // QPointF current = event->position();
-
-    // QPointF vec = current - lastMousePos;
-
-    // QPointF curPos = pos();
-    // QSize curSize = size();
-
-    // if (scalingSide & ScalingSide::TOP)
-    // {
-    //     move(curPos.x(), curPos.y() + vec.y());
-    //     resize(curSize.width(), curSize.height() - vec.y());
-    // }
-    // if (scalingSide & ScalingSide::BOTTOM)
-    //     resize(curSize.width(), curSize.height() + vec.y());
-
-    // curPos = pos();
-    // curSize = size();
-
-    // if (scalingSide & ScalingSide::LEFT)
-    // {
-    //     move(curPos.x() + vec.x(), curPos.y());
-    //     resize(curSize.width() - vec.x(), curSize.height());
-    // }
-    // if (scalingSide & ScalingSide::RIGHT)
-    //     resize(curSize.width() + vec.x(), curSize.height());
-
-    // lastMousePos = current;
-    // wrapper->updateMask();
 }
 
 void Sticker::mouseReleaseEvent(QMouseEvent* event)
 {
-    // bool wasScaling = scalingSide != 0;
-
-    // scalingSide = 0;
-
-    // if (wasScaling)
-    //     wrapper->notifyTransformChanged();
+    if (scalingSide && event->button() == Qt::LeftButton)
+    {
+        wrapper->endResizing();
+        scalingSide = 0;
+        event->accept();
+        return;
+    }
 
     QFrame::mouseReleaseEvent(event);
 }
@@ -238,6 +285,59 @@ void Sticker::header_released(QMouseEvent* event)
         return;
 
     wrapper->endDragging();
+}
+
+uint32_t Sticker::resizeSidesAt(const QPointF& pos, double rightEdge) const
+{
+    double right = rightEdge >= 0 ? rightEdge : width();
+
+    if (pos.x() < 0 || pos.y() < 0 || pos.x() > right || pos.y() > height())
+        return 0;
+
+    uint32_t sides = 0;
+
+    if (pos.x() < RESIZE_MARGIN)
+        sides |= LEFT;
+    else if (pos.x() > right - RESIZE_MARGIN)
+        sides |= RIGHT;
+
+    if (pos.y() < RESIZE_MARGIN)
+        sides |= TOP;
+    else if (pos.y() > height() - RESIZE_MARGIN)
+        sides |= BOTTOM;
+
+    return sides;
+}
+
+Qt::CursorShape Sticker::resizeCursor(uint32_t sides) const
+{
+    int sx = (sides & LEFT) ? -1 : (sides & RIGHT) ? 1 : 0;
+    int sy = (sides & TOP) ? -1 : (sides & BOTTOM) ? 1 : 0;
+
+    QPointF direction;
+
+    if (sx && sy)
+        direction = QPointF(sx * width() / 2.0, sy * height() / 2.0);
+    else
+        direction = QPointF(sx, sy);
+
+    QTransform rotation;
+    rotation.rotate(wrapper->getAngle());
+    QPointF screenDirection = rotation.map(direction);
+
+    double angle = std::atan2(screenDirection.y(), screenDirection.x()) * RAD2DEG;
+    angle = std::fmod(angle + 180.0, 180.0);
+
+    if (angle < 22.5 || angle >= 157.5)
+        return Qt::SizeHorCursor;
+
+    if (angle < 67.5)
+        return Qt::SizeFDiagCursor;
+
+    if (angle < 112.5)
+        return Qt::SizeVerCursor;
+
+    return Qt::SizeBDiagCursor;
 }
 
 //Context menu
