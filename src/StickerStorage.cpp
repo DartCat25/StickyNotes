@@ -1,6 +1,7 @@
 #include "StickerStorage.h"
 #include "FileSerializer.h"
 #include "structs.h"
+#include <QFileInfo>
 #include <QStandardPaths>
 #include <cctype>
 #include <cstdint>
@@ -11,8 +12,20 @@
 #include <string>
 
 StickerStorage::StickerStorage(std::string path)
+    : QObject()
 {
+    watcher = nullptr;
+
     setPath(path);
+
+    watcher = new FileWatcher(QString::fromStdString(this->path), this);
+
+    connect(watcher, &FileWatcher::fileAdded,
+        this, &StickerStorage::onFileAdded);
+    connect(watcher, &FileWatcher::fileModified,
+        this, &StickerStorage::onFileModified);
+    connect(watcher, &FileWatcher::fileRemoved,
+        this, &StickerStorage::onFileRemoved);
 }
 
 StickerStorage::~StickerStorage()
@@ -46,6 +59,9 @@ void StickerStorage::setPath(std::string path)
 
     initDirs();
     loadDir(path);
+
+    if (watcher)
+        watcher->setPath(QString::fromStdString(path));
 }
 
 uint32_t StickerStorage::createSticker(StickerData data)
@@ -61,10 +77,13 @@ uint32_t StickerStorage::createSticker(StickerData data)
 
 bool StickerStorage::removeSticker(uint32_t id)
 {
-    StickerData* data = getSticker(id);
+    StickerData* data = findSticker(id);
 
     if (!data)
         return false;
+
+    if (watcher)
+        watcher->ignore(QString::fromStdString(getFileName(data)));
 
     std::error_code error;
     std::filesystem::rename(
@@ -96,7 +115,7 @@ void StickerStorage::setStickerTransform(
         uint32_t w, uint32_t h,
         float rotation)
 {
-    StickerData* data = getSticker(id);
+    StickerData* data = findSticker(id);
 
     if (!data)
         return;
@@ -110,7 +129,7 @@ void StickerStorage::setStickerTransform(
 
 void StickerStorage::setStickerText(uint32_t id, std::string text)
 {
-    StickerData* data = getSticker(id);
+    StickerData* data = findSticker(id);
 
     if (!data)
         return;
@@ -122,7 +141,7 @@ void StickerStorage::setStickerText(uint32_t id, std::string text)
 
 void StickerStorage::setStickerColor(uint32_t id, QColor color)
 {
-    StickerData* data = getSticker(id);
+    StickerData* data = findSticker(id);
 
     if (!data)
         return;
@@ -134,7 +153,7 @@ void StickerStorage::setStickerColor(uint32_t id, QColor color)
 
 void StickerStorage::setStickerStackPos(uint32_t id, StackPos pos)
 {
-    StickerData* data = getSticker(id);
+    StickerData* data = findSticker(id);
 
     if (!data)
         return;
@@ -149,7 +168,7 @@ const std::vector<StickerData>& StickerStorage::getStickers() const
     return stickers;
 }
 
-StickerData* StickerStorage::getSticker(uint32_t id)
+const StickerData* StickerStorage::getSticker(uint32_t id) const
 {
     if (stickers.empty())
         return nullptr;
@@ -171,6 +190,109 @@ StickerData* StickerStorage::getSticker(uint32_t id)
     }
 
     return nullptr;
+}
+
+int StickerStorage::findStickerByName(const std::string& name) const
+{
+    for (size_t i = 0; i < stickers.size(); ++i)
+    {
+        if (stickers[i].name == name)
+            return (int)i;
+    }
+
+    return -1;
+}
+
+// // File events
+
+void StickerStorage::onFileAdded(const QString& path)
+{
+    QFileInfo info(path);
+
+    if (info.suffix() != "stk")
+        return;
+
+    std::string name = info.completeBaseName().toStdString();
+
+    if (findStickerByName(name) >= 0)
+    {
+        onFileModified(path);
+        return;
+    }
+
+    StickerData data = loadFile(path.toStdString());
+
+    if (data.id == -1U)
+    {
+        qDebug() << data.name.c_str();
+        return;
+    }
+
+    data.id = lastId++;
+    data.name = name;
+
+    updateLastNameId(data.name);
+    stickers.push_back(data);
+
+    emit stickerAdded(data.id);
+}
+
+void StickerStorage::onFileModified(const QString& path)
+{
+    QFileInfo info(path);
+
+    if (info.suffix() != "stk")
+        return;
+
+    std::string name = info.completeBaseName().toStdString();
+    int index = findStickerByName(name);
+
+    if (index < 0)
+    {
+        onFileAdded(path);
+        return;
+    }
+
+    StickerData data = loadFile(path.toStdString());
+
+    if (data.id == -1U)
+    {
+        qDebug() << data.name.c_str();
+        return;
+    }
+
+    StickerData& sticker = stickers[(size_t)index];
+    uint32_t id = sticker.id;
+
+    data.id = id;
+    data.name = sticker.name;
+    sticker = data;
+
+    emit stickerModified(id);
+}
+
+void StickerStorage::onFileRemoved(const QString& path)
+{
+    QFileInfo info(path);
+
+    if (info.suffix() != "stk")
+        return;
+
+    int index = findStickerByName(info.completeBaseName().toStdString());
+
+    if (index < 0)
+        return;
+
+    uint32_t id = stickers[(size_t)index].id;
+    stickers.erase(stickers.begin() + index);
+
+    emit stickerRemoved(id);
+}
+
+StickerData* StickerStorage::findSticker(uint32_t id)
+{
+    return const_cast<StickerData*>(
+        static_cast<const StickerStorage*>(this)->getSticker(id));
 }
 
 void StickerStorage::save(StickerData* sticker)
@@ -199,6 +321,9 @@ StickerData StickerStorage::loadFile(std::string path)
 
 bool StickerStorage::saveFile(std::string path, StickerData* data)
 {
+    if (watcher)
+        watcher->ignore(QString::fromStdString(path));
+
     std::ofstream stream(path);
 
     if (!stream.is_open())

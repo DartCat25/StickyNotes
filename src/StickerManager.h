@@ -3,6 +3,7 @@
 #include "ConfigWindow.h"
 #include "StickerStorage.h"
 #include "StickerWrapper.h"
+#include <QHash>
 #include <QObject>
 #include <QPoint>
 #include <QSystemTrayIcon>
@@ -33,6 +34,10 @@ private slots:
     void onOpenStickersDir();
     void onOpenSettings();
 
+    void onStickerAdded(uint32_t id);
+    void onStickerModified(uint32_t id);
+    void onStickerRemoved(uint32_t id);
+
 private:
     void connectSticker(StickerWrapper* sticker);
     void createCloner(QPoint pos);
@@ -46,6 +51,8 @@ private:
     StickerStorage* storage;
     const Config* config;
     bool shuttingDown;
+
+    QHash<uint32_t, StickerWrapper*> stickers;
 
     QMenu* menu;
     QPointer<ConfigWindow> configWindow;
