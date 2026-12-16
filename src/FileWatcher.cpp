@@ -144,7 +144,7 @@ bool FileWatcher::isIgnored(const QString& path)
         return false;
 
     if (QDateTime::currentMSecsSinceEpoch() < it.value())
-        return false;
+        return true;
 
     ignored.erase(it);
     return false;

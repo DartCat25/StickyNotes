@@ -7,12 +7,12 @@ class StickerWrapper;
 #include <qwidget.h>
 #include "StickerEdit.h"
 
-// enum ScalingSide {
-//     LEFT = 1,
-//     RIGHT = 2,
-//     TOP = 4,
-//     BOTTOM = 8
-// };
+enum ScalingSide {
+    LEFT = 1,
+    RIGHT = 2,
+    TOP = 4,
+    BOTTOM = 8
+};
 
 class Sticker : public QFrame
 {
@@ -41,13 +41,15 @@ private:
     void header_pressed(QMouseEvent* event);
     void header_released(QMouseEvent* event);
 
+    uint32_t resizeSidesAt(const QPointF& pos, double rightEdge = -1) const;
+    Qt::CursorShape resizeCursor(uint32_t sides) const;
+
     QFrame* header;
     StickerEdit* textEdit;
 
     StickerWrapper* wrapper;
 
     uint32_t scalingSide;
-    QPointF lastMousePos;
 
     QColor backgroundColor;
 };

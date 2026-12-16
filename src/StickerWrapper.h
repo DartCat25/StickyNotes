@@ -33,6 +33,10 @@ public:
 
     void startDragging(QPointF start);
     void endDragging();
+
+    void startResizing(uint32_t sides, QPointF pos);
+    void resizeTo(QPointF pos);
+    void endResizing();
     
     #ifdef Q_OS_LINUX
     void updateMask();
@@ -77,12 +81,15 @@ protected:
 private:
     void initWindow();
     void recreateWindow();
+
+    QSize frameSize(uint32_t w, uint32_t h, float angle) const;
+    void applyFrame(QSize frame, QPointF center);
+    void updateFrame();
+    QPointF stickerCenter() const;
     
     #ifdef Q_OS_LINUX
     void setupNative();
     #endif
-
-    void rotate(float angle);
 
     Sticker* sticker;
     QGraphicsScene* scene;
@@ -91,9 +98,15 @@ private:
     const Config* config;
 
     QPointF lastMousePos;
-    QPointF pivot;
+    QPointF dragOffset;
+    QSize dragFrame;
     bool dragging;
+    bool resizing;
     bool applyingData;
+    uint32_t resizeSides;
+    QSize resizeStartSize;
+    QPointF resizeStartMouse;
+    QPointF resizeAnchor;
     
     double angle;
     StackPos stackPos;
