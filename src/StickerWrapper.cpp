@@ -46,6 +46,8 @@ StickerWrapper::StickerWrapper(uint32_t id, StackPos pos, QWidget* parent)
 : QGraphicsView(parent)
 {
     dragging = false;
+    resizing = false;
+    resizeSides = 0;
     angle = 0;
     stackPos = SP_FREE;
     applyingData = false;
@@ -193,6 +195,84 @@ void StickerWrapper::endDragging()
     #endif
 
     dragging = false;
+    notifyTransformChanged();
+}
+
+void StickerWrapper::startResizing(uint32_t sides, QPointF pos)
+{
+    resizing = true;
+    resizeSides = sides;
+    resizeStartSize = QSize(sticker->width(), sticker->height());
+    resizeStartMouse = pos;
+
+    int sx = (sides & LEFT) ? -1 : (sides & RIGHT) ? 1 : 0;
+    int sy = (sides & TOP) ? -1 : (sides & BOTTOM) ? 1 : 0;
+
+    QPointF anchor;
+
+    if (sx && sy)
+    {
+        anchor = QPointF(
+            -sx * resizeStartSize.width() / 2.0,
+            -sy * resizeStartSize.height() / 2.0);
+    }
+    else if (sx)
+    {
+        anchor = QPointF(-sx * resizeStartSize.width() / 2.0, 0);
+    }
+    else
+    {
+        anchor = QPointF(0, -sy * resizeStartSize.height() / 2.0);
+    }
+
+    QTransform rotation;
+    rotation.rotate(angle);
+
+    resizeAnchor = stickerCenter() + rotation.map(anchor);
+}
+
+void StickerWrapper::resizeTo(QPointF pos)
+{
+    if (!resizing)
+        return;
+
+    int sx = (resizeSides & LEFT) ? -1 : (resizeSides & RIGHT) ? 1 : 0;
+    int sy = (resizeSides & TOP) ? -1 : (resizeSides & BOTTOM) ? 1 : 0;
+
+    QTransform rotInvert;
+    rotInvert.rotate(-angle);
+
+    QPointF delta = rotInvert.map(pos - resizeStartMouse);
+
+    int w = resizeStartSize.width() + sx * qRound(delta.x());
+    int h = resizeStartSize.height() + sy * qRound(delta.y());
+
+    w = std::max(w, MIN_STICKER_WIDTH);
+    h = std::max(h, MIN_STICKER_HEIGHT);
+
+    sticker->resize(w, h);
+
+    QPointF center(
+        sx ? sx * sticker->width() / 2.0 : 0,
+        sy ? sy * sticker->height() / 2.0 : 0);
+
+    QTransform rotation;
+    rotation.rotate(angle);
+
+    updateFrameAt(resizeAnchor + rotation.map(center));
+}
+
+void StickerWrapper::endResizing()
+{
+    if (!resizing)
+        return;
+
+    resizing = false;
+
+    #ifdef Q_OS_LINUX
+    updateMask();
+    #endif
+
     notifyTransformChanged();
 }
 

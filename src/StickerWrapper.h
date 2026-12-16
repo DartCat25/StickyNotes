@@ -33,6 +33,10 @@ public:
 
     void startDragging(QPointF start);
     void endDragging();
+
+    void startResizing(uint32_t sides, QPointF pos);
+    void resizeTo(QPointF pos);
+    void endResizing();
     
     #ifdef Q_OS_LINUX
     void updateMask();
@@ -97,7 +101,12 @@ private:
     QPointF lastMousePos;
     QPointF dragOffset;
     bool dragging;
+    bool resizing;
     bool applyingData;
+    uint32_t resizeSides;
+    QSize resizeStartSize;
+    QPointF resizeStartMouse;
+    QPointF resizeAnchor;
     
     double angle;
     StackPos stackPos;
