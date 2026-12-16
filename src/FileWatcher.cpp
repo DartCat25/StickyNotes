@@ -133,17 +133,7 @@ void FileWatcher::ignore(const QString& path, int ms)
     if (ms <= 0)
         return;
 
-    qint64 now = QDateTime::currentMSecsSinceEpoch();
-
-    for (auto it = ignored.begin(); it != ignored.end();)
-    {
-        if (it.value() <= now)
-            it = ignored.erase(it);
-        else
-            ++it;
-    }
-
-    ignored.insert(normalize(path), now + ms);
+    ignored.insert(normalize(path), QDateTime::currentMSecsSinceEpoch() + ms);
 }
 
 bool FileWatcher::isIgnored(const QString& path)
@@ -153,13 +143,11 @@ bool FileWatcher::isIgnored(const QString& path)
     if (it == ignored.end())
         return false;
 
-    if (QDateTime::currentMSecsSinceEpoch() >= it.value())
-    {
-        ignored.erase(it);
+    if (QDateTime::currentMSecsSinceEpoch() < it.value())
         return false;
-    }
 
-    return true;
+    ignored.erase(it);
+    return false;
 }
 
 QString FileWatcher::normalize(const QString& path)
