@@ -292,8 +292,8 @@ QPoint StickerManager::defaultClonerPos()
     QSize screenSize = QApplication::primaryScreen()->availableSize();
 
     return QPoint(
-        screenSize.width() - 400,
-        screenSize.height() - 100);
+        screenSize.width() - 345,
+        screenSize.height() - 45);
 }
 
 QPoint StickerManager::screenCenter()
