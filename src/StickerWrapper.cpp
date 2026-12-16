@@ -41,6 +41,7 @@ StickerWrapper::StickerWrapper(uint32_t id, StackPos pos, QWidget* parent)
     dragging = false;
     angle = 0;
     stackPos = SP_FREE;
+    applyingData = false;
     this->id = id;
     config = &ConfigManager::getInstance().getConfig();
     
@@ -97,6 +98,8 @@ void StickerWrapper::applyData(const StickerData* data)
     if (!data)
         return;
 
+    applyingData = true;
+
     setStackPos(data->stackPos);
     setSize(data->w, data->h);
     setAngle(data->rotation);
@@ -108,6 +111,8 @@ void StickerWrapper::applyData(const StickerData* data)
     #else
     move(data->x, data->y);
     #endif
+
+    applyingData = false;
 }
 
 StickerData StickerWrapper::getData()
@@ -212,7 +217,8 @@ void StickerWrapper::setStackPos(StackPos pos, bool reInit)
     if (reInit)
         recreateWindow();
 
-    emit stackPosChanged(pos);
+    if (!applyingData)
+        emit stackPosChanged(pos);
 }
 StackPos StickerWrapper::getStackPos() {return stackPos;}
 
@@ -232,7 +238,9 @@ void StickerWrapper::setSize(uint32_t w, uint32_t h)
 void StickerWrapper::setBackgroundColor(QColor color)
 {
     sticker->setBackgroundColor(color);
-    emit colorChanged(color);
+
+    if (!applyingData)
+        emit colorChanged(color);
 }
 QColor StickerWrapper::getBackgroundColor() {return sticker->getBackgroundColor();}
 

@@ -1,11 +1,14 @@
 #pragma once
 
+#include "FileWatcher.h"
 #include "structs.h"
+#include <QObject>
 #include <cstdint>
 #include <string>
 #include <vector>
 
-class StickerStorage {
+class StickerStorage : public QObject {
+    Q_OBJECT
 public:
     StickerStorage(std::string path = defaultPath());
     ~StickerStorage();
@@ -28,8 +31,21 @@ public:
     void setStickerStackPos(uint32_t id, StackPos pos);
 
     const std::vector<StickerData>& getStickers() const;
+    const StickerData* getSticker(uint32_t id) const;
+
+signals:
+    void stickerAdded(uint32_t id);
+    void stickerModified(uint32_t id);
+    void stickerRemoved(uint32_t id);
+
+private slots:
+    void onFileAdded(const QString& path);
+    void onFileModified(const QString& path);
+    void onFileRemoved(const QString& path);
+
 private:
-    StickerData* getSticker(uint32_t id);
+    StickerData* findSticker(uint32_t id);
+    int findStickerByName(const std::string& name) const;
 
     void save(StickerData* sticker);
 
@@ -48,4 +64,6 @@ private:
     std::vector<StickerData> stickers;
     std::string path;
     std::string trashPath;
+
+    FileWatcher* watcher;
 };

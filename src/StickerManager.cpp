@@ -46,7 +46,15 @@ StickerManager::StickerManager()
     {
         StickerWrapper* sticker = new StickerWrapper(data.id, &data);
         connectSticker(sticker);
+        stickers.insert(data.id, sticker);
     }
+
+    connect(storage, &StickerStorage::stickerAdded,
+        this, &StickerManager::onStickerAdded);
+    connect(storage, &StickerStorage::stickerModified,
+        this, &StickerManager::onStickerModified);
+    connect(storage, &StickerStorage::stickerRemoved,
+        this, &StickerManager::onStickerRemoved);
 
     if (config->cloner.enabled)
         createCloner(defaultClonerPos());
@@ -55,6 +63,7 @@ StickerManager::StickerManager()
 StickerManager::~StickerManager()
 {
     shuttingDown = true;
+    stickers.clear();
     delete storage;
     delete menu;
 }
@@ -128,6 +137,7 @@ void StickerManager::onCloseRequested()
         return;
     }
 
+    stickers.remove(sticker->getId());
     storage->removeSticker(sticker->getId());
 }
 
@@ -167,6 +177,40 @@ void StickerManager::onOpenSettings()
     configWindow->show();
     configWindow->raise();
     configWindow->activateWindow();
+}
+
+void StickerManager::onStickerAdded(uint32_t id)
+{
+    const StickerData* data = storage->getSticker(id);
+
+    if (!data || stickers.contains(id))
+        return;
+
+    StickerWrapper* sticker = new StickerWrapper(id, data);
+    connectSticker(sticker);
+    stickers.insert(id, sticker);
+}
+
+void StickerManager::onStickerModified(uint32_t id)
+{
+    StickerWrapper* sticker = stickers.value(id);
+    const StickerData* data = storage->getSticker(id);
+
+    if (!sticker || !data)
+        return;
+
+    sticker->applyData(data);
+}
+
+void StickerManager::onStickerRemoved(uint32_t id)
+{
+    StickerWrapper* sticker = stickers.take(id);
+
+    if (!sticker)
+        return;
+
+    disconnect(sticker, nullptr, this, nullptr);
+    sticker->close();
 }
 
 // // Sticker Management

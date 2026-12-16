@@ -93,6 +93,7 @@ private:
     QPointF lastMousePos;
     QPointF pivot;
     bool dragging;
+    bool applyingData;
     
     double angle;
     StackPos stackPos;
