@@ -19,6 +19,7 @@
 #include <QRegularExpression>
 #include <QTextList>
 #include <QMimeData>
+#include <QStringList>
 
 namespace {
 
@@ -512,6 +513,41 @@ void StickerEdit::dragLeaveEvent(QDragLeaveEvent *e)
 {
     if (parentWidget()) parentWidget()->setFocus();
     QTextEdit::dragLeaveEvent(e);
+}
+
+void StickerEdit::dropEvent(QDropEvent *e)
+{
+    if (!e->mimeData()->hasUrls())
+    {
+        QTextEdit::dropEvent(e);
+        return;
+    }
+
+    QStringList links;
+
+    for (const QUrl& url : e->mimeData()->urls())
+    {
+        QString label = url.fileName();
+        QString target = url.toString(QUrl::FullyEncoded);
+
+        if (label.isEmpty())
+            label = target;
+
+        label.replace("\\", "\\\\");
+        label.replace("[", "\\[");
+        label.replace("]", "\\]");
+        target.replace("(", "%28");
+        target.replace(")", "%29");
+
+        links.append("[" + label + "](" + target + ")");
+    }
+
+    QTextCursor cursor = cursorForPosition(e->position().toPoint());
+    cursor.insertText(links.join("\n"));
+    setTextCursor(cursor);
+
+    e->setDropAction(Qt::CopyAction);
+    e->accept();
 }
 
 void StickerEdit::setInnerText(QString text)
