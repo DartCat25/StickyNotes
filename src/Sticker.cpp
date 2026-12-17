@@ -64,8 +64,6 @@ Sticker::Sticker(StickerWrapper* parent) : QFrame()
     nameEdit->setReadOnly(true);
     nameEdit->setFrame(false);
     nameEdit->setFocusPolicy(Qt::NoFocus);
-    nameEdit->setStyleSheet(
-        "QLineEdit { background: transparent; border: none; }");
     nameEdit->installEventFilter(this);
 
     hbox->addWidget(nameEdit, 1);
@@ -350,13 +348,12 @@ void Sticker::setBackgroundColor(QColor color)
     header->setStyleSheet("background: " + headerColor.name() + "; color: " + penColor + ";");
 
     QColor nameColor(penColor);
-    nameColor.setAlpha(160);
     nameEdit->setStyleSheet(
-        "QLineEdit { background: transparent; border: none; color: rgba("
+        "QLineEdit { background: transparent; border: none; font-weight: 600; font-size: 12pt; color: rgba("
         + QString::number(nameColor.red()) + ", "
         + QString::number(nameColor.green()) + ", "
         + QString::number(nameColor.blue()) + ", "
-        + QString::number(nameColor.alpha()) + "); }");
+        + "120); }");
 
     backgroundColor = color;
 }
