@@ -1,6 +1,7 @@
 #include "StickerWrapper.h"
 #include "ConfigManager.h"
 #include <qbitmap.h>
+#include <qapplication.h>
 #include <qcoreevent.h>
 #include <qdebug.h>
 #include <qevent.h>
@@ -39,6 +40,7 @@ StickerWrapper::StickerWrapper(uint32_t id, StackPos pos, QWidget* parent)
 : QGraphicsView(parent)
 {
     dragging = false;
+    dragged = false;
     angle = 0;
     stackPos = SP_FREE;
     applyingData = false;
@@ -105,6 +107,7 @@ void StickerWrapper::applyData(const StickerData* data)
     setAngle(data->rotation);
     setBackgroundColor(data->color);
     setText(QString::fromStdString(data->text));
+    setName(QString::fromStdString(data->name));
 
     #ifdef Q_OS_LINUX
     moveRaw(QPoint(data->x, data->y));
@@ -167,6 +170,8 @@ void StickerWrapper::closeWindow()
 void StickerWrapper::startDragging(QPointF start)
 {
     lastMousePos = start;
+    dragOrigin = start;
+    dragged = false;
     QTransform rotInvert = QTransform();
     rotInvert.rotate(-angle);
 
@@ -247,6 +252,10 @@ QColor StickerWrapper::getBackgroundColor() {return sticker->getBackgroundColor(
 void StickerWrapper::setText(QString text) {return sticker->setText(text);}
 QString StickerWrapper::getText() {return sticker->getText();}
 
+void StickerWrapper::setName(QString name) {sticker->setName(name);}
+QString StickerWrapper::getName() {return sticker->getName();}
+void StickerWrapper::rejectName(QString reason) {sticker->rejectName(reason);}
+
 // // Inner funcs
 
 void StickerWrapper::rotate(float angle)
@@ -290,6 +299,11 @@ void StickerWrapper::notifyTransformChanged()
 void StickerWrapper::notifyTextChanged()
 {
     emit textChanged(getText());
+}
+
+void StickerWrapper::notifyNameChanged(QString name)
+{
+    emit nameChanged(name);
 }
 
 #ifdef Q_OS_LINUX
@@ -403,6 +417,10 @@ void StickerWrapper::mouseMoveEvent(QMouseEvent *event)
         QPointF current = event->globalPosition();
         QPointF curPos;
         QPointF vec = current - lastMousePos;
+
+        if (!dragged &&
+            (current - dragOrigin).manhattanLength() >= QApplication::startDragDistance())
+            dragged = true;
 
         QPointF center = proxy->mapToScene(proxy->rect().center());
         

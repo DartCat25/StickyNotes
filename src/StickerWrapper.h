@@ -56,8 +56,15 @@ public:
     void setText(QString text);
     QString getText();
 
+    void setName(QString name);
+    QString getName();
+    void rejectName(QString reason);
+
+    bool wasDragged() {return dragged;}
+
     void notifyTransformChanged();
     void notifyTextChanged();
+    void notifyNameChanged(QString name);
 
 signals:
     void transformChanged(
@@ -65,6 +72,7 @@ signals:
         uint32_t w, uint32_t h,
         float rotation);
     void textChanged(QString text);
+    void nameChanged(QString name);
     void colorChanged(QColor color);
     void stackPosChanged(StackPos pos);
     void closeRequested();
@@ -91,8 +99,10 @@ private:
     const Config* config;
 
     QPointF lastMousePos;
+    QPointF dragOrigin;
     QPointF pivot;
     bool dragging;
+    bool dragged;
     bool applyingData;
     
     double angle;

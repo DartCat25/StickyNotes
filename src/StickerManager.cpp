@@ -103,6 +103,49 @@ void StickerManager::onTextChanged(QString text)
     storage->setStickerText(sticker->getId(), text.toStdString());
 }
 
+void StickerManager::onNameChanged(QString name)
+{
+    StickerWrapper* sticker = qobject_cast<StickerWrapper*>(sender());
+
+    if (!sticker || sticker == cloner)
+        return;
+
+    const StickerData* data = storage->getSticker(sticker->getId());
+
+    if (!data)
+    {
+        sticker->rejectName("Cannot rename sticker");
+        return;
+    }
+
+    StickerStorage::NameError error = storage->checkStickerName(
+        sticker->getId(), name.toStdString());
+
+    switch (error)
+    {
+    case StickerStorage::NAME_EMPTY:
+        sticker->rejectName("Name cannot be empty");
+        return;
+    case StickerStorage::NAME_INVALID:
+        sticker->rejectName("Name contains invalid characters");
+        return;
+    case StickerStorage::NAME_DUPLICATE:
+        sticker->rejectName("A sticker with this name already exists");
+        return;
+    }
+
+    if (!storage->setStickerName(sticker->getId(), name.toStdString()))
+    {
+        sticker->rejectName("Cannot rename sticker");
+        return;
+    }
+
+    const StickerData* updated = storage->getSticker(sticker->getId());
+
+    if (updated)
+        sticker->setName(QString::fromStdString(updated->name));
+}
+
 void StickerManager::onColorChanged(QColor color)
 {
     StickerWrapper* sticker = qobject_cast<StickerWrapper*>(sender());
@@ -223,6 +266,9 @@ void StickerManager::connectSticker(StickerWrapper* sticker)
     connect(sticker, &StickerWrapper::textChanged,
         this, &StickerManager::onTextChanged);
 
+    connect(sticker, &StickerWrapper::nameChanged,
+        this, &StickerManager::onNameChanged);
+
     connect(sticker, &StickerWrapper::colorChanged,
         this, &StickerManager::onColorChanged);
 
@@ -263,6 +309,11 @@ void StickerManager::persistSticker(StickerWrapper* sticker)
     uint32_t id = storage->createSticker(data);
 
     sticker->setId(id);
+
+    const StickerData* stored = storage->getSticker(id);
+
+    if (stored)
+        sticker->setName(QString::fromStdString(stored->name));
 }
 
 StickerWrapper* StickerManager::createStickerAt(QPoint pos)

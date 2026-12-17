@@ -1,14 +1,13 @@
 #include "StickerStorage.h"
 #include "FileSerializer.h"
 #include "structs.h"
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QStandardPaths>
 #include <cctype>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
 #include <qdebug.h>
-#include <sstream>
 #include <string>
 
 StickerStorage::StickerStorage(std::string path)
@@ -82,18 +81,15 @@ bool StickerStorage::removeSticker(uint32_t id)
     if (!data)
         return false;
 
+    QString oldPath = getFileName(data);
+    QString trashFile = QString::fromStdString(trashPath + "/" + data->name + ".stk");
+
     if (watcher)
-        watcher->ignore(QString::fromStdString(getFileName(data)));
+        watcher->ignore(oldPath);
 
-    std::error_code error;
-    std::filesystem::rename(
-        getFileName(data),
-        trashPath + "/" + data->name + ".stk",
-        error);
-
-    if (error)
+    if (!QFile::rename(oldPath, trashFile))
     {
-        qDebug() << error.message().c_str();
+        qDebug() << "Cannot move sticker to trash" << oldPath;
         return false;
     }
 
@@ -137,6 +133,68 @@ void StickerStorage::setStickerText(uint32_t id, std::string text)
     data->text = text;
 
     save(data);
+}
+
+StickerStorage::NameError StickerStorage::checkStickerName(
+    uint32_t id,
+    const std::string& name) const
+{
+    QString value = QString::fromStdString(name);
+
+    if (value.trimmed().isEmpty())
+        return NAME_EMPTY;
+
+    if (!isValidName(name))
+        return NAME_INVALID;
+
+    for (const StickerData& sticker : stickers)
+    {
+        if (sticker.id == id)
+            continue;
+
+        if (QString::compare(
+                QString::fromStdString(sticker.name),
+                value,
+                Qt::CaseInsensitive) == 0)
+            return NAME_DUPLICATE;
+    }
+
+    return NAME_OK;
+}
+
+bool StickerStorage::setStickerName(uint32_t id, std::string name)
+{
+    StickerData* data = findSticker(id);
+
+    if (!data)
+        return false;
+
+    if (name == data->name)
+        return true;
+
+    if (checkStickerName(id, name) != NAME_OK)
+        return false;
+
+    QString oldPath = getFileName(data);
+    QString newPath = QString::fromStdString(path + "/" + name + ".stk");
+
+    if (watcher)
+    {
+        watcher->ignore(oldPath);
+        watcher->ignore(newPath);
+    }
+
+    if (!QFile::rename(oldPath, newPath))
+    {
+        qDebug() << "Cannot rename sticker" << oldPath << newPath;
+        return false;
+    }
+
+    data->name = name;
+    updateLastNameId(name);
+    save(data);
+
+    return true;
 }
 
 void StickerStorage::setStickerColor(uint32_t id, QColor color)
@@ -220,7 +278,7 @@ void StickerStorage::onFileAdded(const QString& path)
         return;
     }
 
-    StickerData data = loadFile(path.toStdString());
+    StickerData data = loadFile(path);
 
     if (data.id == -1U)
     {
@@ -253,7 +311,7 @@ void StickerStorage::onFileModified(const QString& path)
         return;
     }
 
-    StickerData data = loadFile(path.toStdString());
+    StickerData data = loadFile(path);
 
     if (data.id == -1U)
     {
@@ -300,45 +358,53 @@ void StickerStorage::save(StickerData* sticker)
     saveFile(getFileName(sticker), sticker);
 }
 
-StickerData StickerStorage::loadFile(std::string path)
+StickerData StickerStorage::loadFile(QString path)
 {
-    std::ifstream stream(path);
+    QFile file(path);
 
-    if (!stream.is_open())
+    if (!file.open(QIODevice::ReadOnly))
     {
         StickerData data = {};
         data.id = -1U;
-        data.name = "No file exists: " + path;
+        data.name = "No file exists: " + path.toStdString();
         return data;
     }
 
-    std::stringstream text;
-    text << stream.rdbuf();
-    stream.close();
+    std::string text = file.readAll().toStdString();
+    file.close();
 
-    return FileSerializer::deserialize(text.str());
+    // Normalize Windows line endings
+    size_t position = 0;
+
+    while ((position = text.find("\r\n", position)) != std::string::npos)
+        text.erase(position, 1);
+
+    return FileSerializer::deserialize(text);
 }
 
-bool StickerStorage::saveFile(std::string path, StickerData* data)
+bool StickerStorage::saveFile(QString path, StickerData* data)
 {
     if (watcher)
-        watcher->ignore(QString::fromStdString(path));
+        watcher->ignore(path);
 
-    std::ofstream stream(path);
+    QFile file(path);
 
-    if (!stream.is_open())
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
         return false;
 
-    stream << FileSerializer::serialize(data);
+    std::string content = FileSerializer::serialize(data);
 
-    stream.close();
+    if (file.write(content.data(), (qint64)content.size()) != (qint64)content.size())
+        return false;
+
+    file.close();
 
     return true;
 }
 
-std::string StickerStorage::getFileName(StickerData* data)
+QString StickerStorage::getFileName(StickerData* data)
 {
-    return path + "/" + data->name + ".stk";
+    return QString::fromStdString(path + "/" + data->name + ".stk");
 }
 
 std::string StickerStorage::generateName()
@@ -346,26 +412,44 @@ std::string StickerStorage::generateName()
     return "sticker" + std::to_string(lastNameId++);
 }
 
+bool StickerStorage::isValidName(const std::string& name)
+{
+    QString value = QString::fromStdString(name);
+
+    if (value.isEmpty() || value != value.trimmed())
+        return false;
+
+    if (value == "." || value == ".." || value.endsWith('.'))
+        return false;
+
+    for (const QChar symbol : value)
+    {
+        if (symbol.unicode() < 32 || QString("<>:\"/\\|?*").contains(symbol))
+            return false;
+    }
+
+    return true;
+}
+
 void StickerStorage::loadDir(std::string path)
 {
-    std::error_code error;
-    std::filesystem::directory_iterator iterator(path, error);
+    QDir folder(QString::fromStdString(path));
 
-    if (error)
+    if (!folder.exists())
     {
-        qDebug() << error.message().c_str();
+        qDebug() << "Cannot open sticker directory" << QString::fromStdString(path);
         return;
     }
 
-    for (const std::filesystem::directory_entry& entry : iterator)
+    const QFileInfoList entries = folder.entryInfoList(
+        QDir::Files | QDir::NoDotAndDotDot);
+
+    for (const QFileInfo& entry : entries)
     {
-        if (!entry.is_regular_file())
+        if (entry.suffix() != "stk")
             continue;
 
-        if (entry.path().extension() != ".stk")
-            continue;
-
-        StickerData data = loadFile(entry.path().string());
+        StickerData data = loadFile(entry.absoluteFilePath());
 
         if (data.id == -1U)
         {
@@ -374,7 +458,7 @@ void StickerStorage::loadDir(std::string path)
         }
 
         data.id = lastId++;
-        data.name = entry.path().stem().string();
+        data.name = entry.completeBaseName().toStdString();
 
         updateLastNameId(data.name);
         stickers.push_back(data);
@@ -407,9 +491,8 @@ void StickerStorage::updateLastNameId(std::string name)
 
 void StickerStorage::initDirs()
 {
-    std::error_code error;
-    std::filesystem::create_directories(trashPath, error);
+    QString dir = QString::fromStdString(trashPath);
 
-    if (error)
-        qDebug() << error.message().c_str();
+    if (!QDir().mkpath(dir))
+        qDebug() << "Cannot create sticker directory" << dir;
 }

@@ -6,6 +6,8 @@
 ROTATION_ENABLED = true
 # Hinge the tilt at the grabbed point.
 ANCHOR_AT_GRAB = false
+# Rename a sticker by double clicking its name.
+RENAME_BY_DOUBLE_CLICK = true
 
 [text]
 # Empty family means the system font.

@@ -26,6 +26,7 @@ private slots:
         float rotation);
 
     void onTextChanged(QString text);
+    void onNameChanged(QString name);
     void onColorChanged(QColor color);
     void onStackPosChanged(StackPos pos);
     void onCloseRequested();

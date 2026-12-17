@@ -19,6 +19,7 @@
 #include <QMenu>
 #include <QColorDialog>
 #include <QTimer>
+#include <QToolTip>
 #include <string>
 
 #define WIDTH 300
@@ -36,6 +37,7 @@
 Sticker::Sticker(StickerWrapper* parent) : QFrame()
 {
     wrapper = parent;
+    nameEditing = false;
     // scalingSide = 0;
     
     setObjectName("Sticker");
@@ -60,9 +62,14 @@ Sticker::Sticker(StickerWrapper* parent) : QFrame()
     
     QHBoxLayout* hbox = new QHBoxLayout(header);
 
-    QWidget* spacer = new QWidget();
+    nameEdit = new QLineEdit();
+    nameEdit->setReadOnly(true);
+    nameEdit->setFrame(false);
+    nameEdit->setFocusPolicy(Qt::NoFocus);
+    nameEdit->setContextMenuPolicy(Qt::NoContextMenu);
+    nameEdit->installEventFilter(this);
 
-    hbox->addWidget(spacer, 1);
+    hbox->addWidget(nameEdit, 1);
 
     QPushButton* closeButton = new QPushButton("X");
     closeButton->setStyleSheet("border: none;");
@@ -102,6 +109,17 @@ void Sticker::notifyTextChanged()
     wrapper->notifyTextChanged();
 }
 
+void Sticker::notifyNameChanged(QString name)
+{
+    wrapper->notifyNameChanged(name);
+}
+
+void Sticker::rejectName(QString reason)
+{
+    if (nameEditing)
+        nameError = reason;
+}
+
 void Sticker::notifyRaise()
 {
     wrapper->activateWindow();
@@ -110,7 +128,7 @@ void Sticker::notifyRaise()
 
 bool Sticker::eventFilter(QObject* watched, QEvent* event)
 {
-    if (watched == header &&
+    if ((watched == header || (watched == nameEdit && !nameEditing)) &&
         (
             event->type() == QEvent::MouseButtonPress
             || event->type() == QEvent::MouseButtonRelease
@@ -118,10 +136,48 @@ bool Sticker::eventFilter(QObject* watched, QEvent* event)
     {
         QMouseEvent* mouseEvent = (QMouseEvent*)event;
 
-        if (event->type() == QEvent::MouseButtonPress)
-            header_pressed(mouseEvent);
-        else
-            header_released(mouseEvent);
+        if (mouseEvent->button() == Qt::LeftButton)
+        {
+            if (event->type() == QEvent::MouseButtonPress)
+                header_pressed(mouseEvent);
+            else
+                header_released(mouseEvent);
+            return true;
+        }
+    }
+
+    if (watched == nameEdit)
+    {
+        if (!nameEditing && event->type() == QEvent::MouseButtonDblClick)
+        {
+            QMouseEvent* mouseEvent = (QMouseEvent*)event;
+
+            if (mouseEvent->button() == Qt::LeftButton &&
+                !wrapper->wasDragged() &&
+                !nameEdit->text().isEmpty() &&
+                ConfigManager::getInstance().getConfig().sticker.renameByDoubleClick)
+                startNameEditing();
+
+            return true;
+        }
+
+        if (event->type() == QEvent::FocusOut && nameEditing)
+        {
+            finishNameEditing(true, false);
+            return false;
+        }
+
+        if (event->type() == QEvent::KeyPress && nameEditing)
+        {
+            int key = ((QKeyEvent*)event)->key();
+
+            if (key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Escape)
+            {
+                finishNameEditing(key != Qt::Key_Escape, true);
+                event->accept();
+                return true;
+            }
+        }
     }
 
     if (event->type() == QEvent::KeyPress)
@@ -240,6 +296,79 @@ void Sticker::header_released(QMouseEvent* event)
     wrapper->endDragging();
 }
 
+void Sticker::startNameEditing()
+{
+    if (nameEditing)
+        return;
+
+    nameEditing = true;
+    nameBeforeEdit = nameEdit->text();
+
+    nameEdit->setReadOnly(false);
+    nameEdit->setFocusPolicy(Qt::StrongFocus);
+    nameEdit->setFocus(Qt::MouseFocusReason);
+    nameEdit->selectAll();
+}
+
+void Sticker::finishNameEditing(bool commit, bool releaseFocus)
+{
+    if (!nameEditing)
+        return;
+
+    auto stopEditing = [this, releaseFocus]() {
+        nameEditing = false;
+        nameEdit->setReadOnly(true);
+        nameEdit->setFocusPolicy(Qt::NoFocus);
+        QToolTip::hideText();
+
+        if (releaseFocus)
+            setFocus();
+    };
+
+    QString name = nameEdit->text().trimmed();
+
+    if (!commit || name == nameBeforeEdit)
+    {
+        nameEdit->setText(nameBeforeEdit);
+        stopEditing();
+        return;
+    }
+
+    if (name.isEmpty())
+    {
+        showNameError("Name cannot be empty");
+        return;
+    }
+
+    nameEdit->setText(name);
+    nameError.clear();
+    notifyNameChanged(name);
+
+    if (!nameError.isEmpty())
+    {
+        showNameError(nameError);
+        return;
+    }
+
+    stopEditing();
+}
+
+void Sticker::showNameError(QString reason)
+{
+    QToolTip::showText(
+        nameEdit->mapToGlobal(QPoint(0, nameEdit->height())),
+        reason,
+        nameEdit);
+
+    QTimer::singleShot(0, this, [this]() {
+        if (!nameEditing)
+            return;
+
+        nameEdit->setFocus(Qt::OtherFocusReason);
+        nameEdit->selectAll();
+    });
+}
+
 //Context menu
 void Sticker::contextMenuEvent(QContextMenuEvent *event) {
     QMenu menu(nullptr);
@@ -263,6 +392,9 @@ void Sticker::contextMenuEvent(QContextMenuEvent *event) {
     alOnBottom->setChecked(pos == SP_BOTTOM);
 
 
+    // // Rename
+    QAction* rename = menu.addAction("Rename");
+
     // // Setting color
     QAction* setColor = menu.addAction("Set Color");
 
@@ -275,6 +407,8 @@ void Sticker::contextMenuEvent(QContextMenuEvent *event) {
         wrapper->setStackPos(SP_FREE);
     if (selectedAction == alOnBottom)
         wrapper->setStackPos(SP_BOTTOM);
+    if (selectedAction == rename)
+        startNameEditing();
     if (selectedAction == setColor)
     {
         QColor color = QColorDialog::getColor(backgroundColor);
@@ -322,6 +456,14 @@ void Sticker::setBackgroundColor(QColor color)
     );
     header->setStyleSheet("background: " + headerColor.name() + "; color: " + penColor + ";");
 
+    QColor nameColor(penColor);
+    nameEdit->setStyleSheet(
+        "QLineEdit { background: transparent; border: none; font-weight: 600; font-size: 12pt; color: rgba("
+        + QString::number(nameColor.red()) + ", "
+        + QString::number(nameColor.green()) + ", "
+        + QString::number(nameColor.blue()) + ", "
+        + "120); }");
+
     backgroundColor = color;
 }
 
@@ -338,4 +480,14 @@ void Sticker::setText(QString text)
 QString Sticker::getText()
 {
     return textEdit->getInnerText();
+}
+
+void Sticker::setName(QString name)
+{
+    nameEdit->setText(name);
+}
+
+QString Sticker::getName()
+{
+    return nameEdit->text();
 }
