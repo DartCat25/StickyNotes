@@ -8,6 +8,7 @@
 struct StickerConfig {
     bool rotationEnabled;
     bool anchorAtGrab;
+    bool renameByDoubleClick;
 };
 
 struct TextConfig {

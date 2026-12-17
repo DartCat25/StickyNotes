@@ -88,6 +88,7 @@ void ConfigManager::fillDefaults(Config& config)
 {
     config.sticker.rotationEnabled = true;
     config.sticker.anchorAtGrab = false;
+    config.sticker.renameByDoubleClick = true;
 
     config.text.family = "";
     config.text.pointSize = 12;
@@ -185,6 +186,8 @@ bool ConfigManager::parseConfig(
         table["sticker"]["ROTATION_ENABLED"].value_or(true);
     config.sticker.anchorAtGrab =
         table["sticker"]["ANCHOR_AT_GRAB"].value_or(false);
+    config.sticker.renameByDoubleClick =
+        table["sticker"]["RENAME_BY_DOUBLE_CLICK"].value_or(true);
 
     config.text.family = QString::fromStdString(
         table["text"]["FAMILY"].value_or(""));
@@ -293,6 +296,9 @@ QString ConfigManager::serialize(const Config& config)
     stream << "# Hinge the tilt at the grabbed point.\n";
     stream << "ANCHOR_AT_GRAB = "
         << (config.sticker.anchorAtGrab ? "true" : "false") << "\n";
+    stream << "# Rename a sticker by double clicking its name.\n";
+    stream << "RENAME_BY_DOUBLE_CLICK = "
+        << (config.sticker.renameByDoubleClick ? "true" : "false") << "\n";
     stream << "\n";
     stream << "[text]\n";
     stream << "# Empty family means the system font.\n";

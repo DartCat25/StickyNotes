@@ -85,6 +85,7 @@ void ConfigWindow::setConfig(const Config& config)
 {
     ui->rotationCheck->setChecked(config.sticker.rotationEnabled);
     ui->anchorCheck->setChecked(config.sticker.anchorAtGrab);
+    ui->renameCheck->setChecked(config.sticker.renameByDoubleClick);
 
     QFont font = QApplication::font();
 
@@ -117,6 +118,7 @@ Config ConfigWindow::getConfig() const
 
     config.sticker.rotationEnabled = ui->rotationCheck->isChecked();
     config.sticker.anchorAtGrab = ui->anchorCheck->isChecked();
+    config.sticker.renameByDoubleClick = ui->renameCheck->isChecked();
 
     config.text.family = ui->fontCombo->currentFont().family();
     config.text.pointSize = ui->sizeSpin->value();

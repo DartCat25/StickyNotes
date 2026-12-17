@@ -153,7 +153,8 @@ bool Sticker::eventFilter(QObject* watched, QEvent* event)
 
             if (mouseEvent->button() == Qt::LeftButton &&
                 !wrapper->wasDragged() &&
-                !nameEdit->text().isEmpty())
+                !nameEdit->text().isEmpty() &&
+                ConfigManager::getInstance().getConfig().sticker.renameByDoubleClick)
                 startNameEditing();
 
             return true;
@@ -390,6 +391,9 @@ void Sticker::contextMenuEvent(QContextMenuEvent *event) {
     alOnBottom->setChecked(pos == SP_BOTTOM);
 
 
+    // // Rename
+    QAction* rename = menu.addAction("Rename");
+
     // // Setting color
     QAction* setColor = menu.addAction("Set Color");
 
@@ -402,6 +406,8 @@ void Sticker::contextMenuEvent(QContextMenuEvent *event) {
         wrapper->setStackPos(SP_FREE);
     if (selectedAction == alOnBottom)
         wrapper->setStackPos(SP_BOTTOM);
+    if (selectedAction == rename)
+        startNameEditing();
     if (selectedAction == setColor)
     {
         QColor color = QColorDialog::getColor(backgroundColor);
