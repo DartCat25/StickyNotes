@@ -120,22 +120,7 @@ void Sticker::notifyRaise()
 
 bool Sticker::eventFilter(QObject* watched, QEvent* event)
 {
-    if (watched == header &&
-        (
-            event->type() == QEvent::MouseButtonPress
-            || event->type() == QEvent::MouseButtonRelease
-        ))
-    {
-        QMouseEvent* mouseEvent = (QMouseEvent*)event;
-
-        if (event->type() == QEvent::MouseButtonPress)
-            header_pressed(mouseEvent);
-        else
-            header_released(mouseEvent);
-    }
-
-    if (watched == nameEdit &&
-        !nameEditing &&
+    if ((watched == header || (watched == nameEdit && !nameEditing)) &&
         (
             event->type() == QEvent::MouseButtonPress
             || event->type() == QEvent::MouseButtonRelease
@@ -153,42 +138,36 @@ bool Sticker::eventFilter(QObject* watched, QEvent* event)
         }
     }
 
-    if (watched == nameEdit &&
-        !nameEditing &&
-        event->type() == QEvent::MouseButtonDblClick)
+    if (watched == nameEdit)
     {
-        QMouseEvent* mouseEvent = (QMouseEvent*)event;
-
-        if (mouseEvent->button() == Qt::LeftButton &&
-            !wrapper->wasDragged() &&
-            !nameEdit->text().isEmpty())
-            startNameEditing();
-
-        return true;
-    }
-
-    if (watched == nameEdit && event->type() == QEvent::FocusOut && nameEditing)
-    {
-        finishNameEditing(true, false);
-        return false;
-    }
-
-    if (watched == nameEdit && event->type() == QEvent::KeyPress && nameEditing)
-    {
-        QKeyEvent* keyPress = (QKeyEvent*)event;
-
-        if (keyPress->key() == Qt::Key_Return || keyPress->key() == Qt::Key_Enter)
+        if (!nameEditing && event->type() == QEvent::MouseButtonDblClick)
         {
-            finishNameEditing(true, true);
-            event->accept();
+            QMouseEvent* mouseEvent = (QMouseEvent*)event;
+
+            if (mouseEvent->button() == Qt::LeftButton &&
+                !wrapper->wasDragged() &&
+                !nameEdit->text().isEmpty())
+                startNameEditing();
+
             return true;
         }
 
-        if (keyPress->key() == Qt::Key_Escape)
+        if (event->type() == QEvent::FocusOut && nameEditing)
         {
-            finishNameEditing(false, true);
-            event->accept();
-            return true;
+            finishNameEditing(true, false);
+            return false;
+        }
+
+        if (event->type() == QEvent::KeyPress && nameEditing)
+        {
+            int key = ((QKeyEvent*)event)->key();
+
+            if (key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Escape)
+            {
+                finishNameEditing(key != Qt::Key_Escape, true);
+                event->accept();
+                return true;
+            }
         }
     }
 
