@@ -305,14 +305,15 @@ void StickerEdit::wrapLink()
 
     if (mime->hasUrls())
     {
-        cursor.insertText(mime->urls().first().toString());
+        cursor.insertText(
+            mime->urls().first().toString(QUrl::FullyEncoded));
     }
     else if (mime->hasText())
     {
         QString rawText = mime->text();
         QUrl potentialUrl(rawText);
         if (potentialUrl.isValid() && !potentialUrl.scheme().isEmpty())
-            cursor.insertText(rawText);
+            cursor.insertText(potentialUrl.toString(QUrl::FullyEncoded));
     }
 
     cursor.endEditBlock();
