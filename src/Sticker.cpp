@@ -60,9 +60,15 @@ Sticker::Sticker(StickerWrapper* parent) : QFrame()
     
     QHBoxLayout* hbox = new QHBoxLayout(header);
 
-    QWidget* spacer = new QWidget();
+    nameEdit = new QLineEdit();
+    nameEdit->setReadOnly(true);
+    nameEdit->setFrame(false);
+    nameEdit->setFocusPolicy(Qt::NoFocus);
+    nameEdit->setStyleSheet(
+        "QLineEdit { background: transparent; border: none; }");
+    nameEdit->installEventFilter(this);
 
-    hbox->addWidget(spacer, 1);
+    hbox->addWidget(nameEdit, 1);
 
     QPushButton* closeButton = new QPushButton("X");
     closeButton->setStyleSheet("border: none;");
@@ -123,6 +129,27 @@ bool Sticker::eventFilter(QObject* watched, QEvent* event)
         else
             header_released(mouseEvent);
     }
+
+    if (watched == nameEdit &&
+        (
+            event->type() == QEvent::MouseButtonPress
+            || event->type() == QEvent::MouseButtonRelease
+        ))
+    {
+        QMouseEvent* mouseEvent = (QMouseEvent*)event;
+
+        if (mouseEvent->button() == Qt::LeftButton)
+        {
+            if (event->type() == QEvent::MouseButtonPress)
+                header_pressed(mouseEvent);
+            else
+                header_released(mouseEvent);
+            return true;
+        }
+    }
+
+    if (watched == nameEdit && event->type() == QEvent::MouseButtonDblClick)
+        return true;
 
     if (event->type() == QEvent::KeyPress)
     {
@@ -322,6 +349,15 @@ void Sticker::setBackgroundColor(QColor color)
     );
     header->setStyleSheet("background: " + headerColor.name() + "; color: " + penColor + ";");
 
+    QColor nameColor(penColor);
+    nameColor.setAlpha(160);
+    nameEdit->setStyleSheet(
+        "QLineEdit { background: transparent; border: none; color: rgba("
+        + QString::number(nameColor.red()) + ", "
+        + QString::number(nameColor.green()) + ", "
+        + QString::number(nameColor.blue()) + ", "
+        + QString::number(nameColor.alpha()) + "); }");
+
     backgroundColor = color;
 }
 
@@ -338,4 +374,14 @@ void Sticker::setText(QString text)
 QString Sticker::getText()
 {
     return textEdit->getInnerText();
+}
+
+void Sticker::setName(QString name)
+{
+    nameEdit->setText(name);
+}
+
+QString Sticker::getName()
+{
+    return nameEdit->text();
 }

@@ -263,6 +263,11 @@ void StickerManager::persistSticker(StickerWrapper* sticker)
     uint32_t id = storage->createSticker(data);
 
     sticker->setId(id);
+
+    const StickerData* stored = storage->getSticker(id);
+
+    if (stored)
+        sticker->setName(QString::fromStdString(stored->name));
 }
 
 StickerWrapper* StickerManager::createStickerAt(QPoint pos)

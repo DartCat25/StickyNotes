@@ -105,6 +105,7 @@ void StickerWrapper::applyData(const StickerData* data)
     setAngle(data->rotation);
     setBackgroundColor(data->color);
     setText(QString::fromStdString(data->text));
+    setName(QString::fromStdString(data->name));
 
     #ifdef Q_OS_LINUX
     moveRaw(QPoint(data->x, data->y));
@@ -246,6 +247,9 @@ QColor StickerWrapper::getBackgroundColor() {return sticker->getBackgroundColor(
 
 void StickerWrapper::setText(QString text) {return sticker->setText(text);}
 QString StickerWrapper::getText() {return sticker->getText();}
+
+void StickerWrapper::setName(QString name) {sticker->setName(name);}
+QString StickerWrapper::getName() {return sticker->getName();}
 
 // // Inner funcs
 

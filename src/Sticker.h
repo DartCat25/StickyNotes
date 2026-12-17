@@ -3,6 +3,7 @@
 class StickerWrapper;
 
 #include <qframe.h>
+#include <qlineedit.h>
 #include <qtmetamacros.h>
 #include <qwidget.h>
 #include "StickerEdit.h"
@@ -26,6 +27,9 @@ public:
     void setText(QString text);
     QString getText();
 
+    void setName(QString name);
+    QString getName();
+
     void notifyTextChanged();
     void notifyRaise();
 protected:
@@ -42,6 +46,7 @@ private:
     void header_released(QMouseEvent* event);
 
     QFrame* header;
+    QLineEdit* nameEdit;
     StickerEdit* textEdit;
 
     StickerWrapper* wrapper;

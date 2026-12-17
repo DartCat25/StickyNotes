@@ -56,6 +56,9 @@ public:
     void setText(QString text);
     QString getText();
 
+    void setName(QString name);
+    QString getName();
+
     void notifyTransformChanged();
     void notifyTextChanged();
 
