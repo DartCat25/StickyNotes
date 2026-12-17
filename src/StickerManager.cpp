@@ -121,20 +121,15 @@ void StickerManager::onNameChanged(QString name)
     StickerStorage::NameError error = storage->checkStickerName(
         sticker->getId(), name.toStdString());
 
-    if (error == StickerStorage::NAME_EMPTY)
+    switch (error)
     {
+    case StickerStorage::NAME_EMPTY:
         sticker->rejectName("Name cannot be empty");
         return;
-    }
-
-    if (error == StickerStorage::NAME_INVALID)
-    {
+    case StickerStorage::NAME_INVALID:
         sticker->rejectName("Name contains invalid characters");
         return;
-    }
-
-    if (error == StickerStorage::NAME_DUPLICATE)
-    {
+    case StickerStorage::NAME_DUPLICATE:
         sticker->rejectName("A sticker with this name already exists");
         return;
     }
