@@ -50,10 +50,10 @@ private:
 
     void save(StickerData* sticker);
 
-    StickerData loadFile(std::string path);
-    bool saveFile(std::string path, StickerData* data);
+    StickerData loadFile(QString path);
+    bool saveFile(QString path, StickerData* data);
 
-    std::string getFileName(StickerData* data);
+    QString getFileName(StickerData* data);
     std::string generateName();
     static bool isValidName(const std::string& name);
 
