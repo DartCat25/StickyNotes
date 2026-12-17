@@ -27,6 +27,7 @@ public:
         float rotation);
 
     void setStickerText(uint32_t id, std::string text);
+    bool setStickerName(uint32_t id, std::string name);
     void setStickerColor(uint32_t id, QColor color);
     void setStickerStackPos(uint32_t id, StackPos pos);
 
@@ -54,6 +55,7 @@ private:
 
     std::string getFileName(StickerData* data);
     std::string generateName();
+    static bool isValidName(const std::string& name);
 
     void loadDir(std::string path);
     void updateLastNameId(std::string name);

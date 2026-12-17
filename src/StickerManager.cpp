@@ -103,6 +103,32 @@ void StickerManager::onTextChanged(QString text)
     storage->setStickerText(sticker->getId(), text.toStdString());
 }
 
+void StickerManager::onNameChanged(QString name)
+{
+    StickerWrapper* sticker = qobject_cast<StickerWrapper*>(sender());
+
+    if (!sticker || sticker == cloner)
+        return;
+
+    const StickerData* data = storage->getSticker(sticker->getId());
+
+    if (!data)
+        return;
+
+    std::string oldName = data->name;
+
+    if (!storage->setStickerName(sticker->getId(), name.toStdString()))
+    {
+        sticker->setName(QString::fromStdString(oldName));
+        return;
+    }
+
+    const StickerData* updated = storage->getSticker(sticker->getId());
+
+    if (updated)
+        sticker->setName(QString::fromStdString(updated->name));
+}
+
 void StickerManager::onColorChanged(QColor color)
 {
     StickerWrapper* sticker = qobject_cast<StickerWrapper*>(sender());
@@ -222,6 +248,9 @@ void StickerManager::connectSticker(StickerWrapper* sticker)
 
     connect(sticker, &StickerWrapper::textChanged,
         this, &StickerManager::onTextChanged);
+
+    connect(sticker, &StickerWrapper::nameChanged,
+        this, &StickerManager::onNameChanged);
 
     connect(sticker, &StickerWrapper::colorChanged,
         this, &StickerManager::onColorChanged);

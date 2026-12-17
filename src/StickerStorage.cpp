@@ -139,6 +139,58 @@ void StickerStorage::setStickerText(uint32_t id, std::string text)
     save(data);
 }
 
+bool StickerStorage::setStickerName(uint32_t id, std::string name)
+{
+    StickerData* data = findSticker(id);
+
+    if (!data)
+        return false;
+
+    if (name == data->name)
+        return true;
+
+    if (!isValidName(name))
+        return false;
+
+    QString newName = QString::fromStdString(name);
+
+    for (const StickerData& sticker : stickers)
+    {
+        if (sticker.id == id)
+            continue;
+
+        if (QString::compare(
+                QString::fromStdString(sticker.name),
+                newName,
+                Qt::CaseInsensitive) == 0)
+            return false;
+    }
+
+    std::string oldPath = getFileName(data);
+    std::string newPath = path + "/" + name + ".stk";
+
+    if (watcher)
+    {
+        watcher->ignore(QString::fromStdString(oldPath));
+        watcher->ignore(QString::fromStdString(newPath));
+    }
+
+    std::error_code error;
+    std::filesystem::rename(oldPath, newPath, error);
+
+    if (error)
+    {
+        qDebug() << error.message().c_str();
+        return false;
+    }
+
+    data->name = name;
+    updateLastNameId(name);
+    save(data);
+
+    return true;
+}
+
 void StickerStorage::setStickerColor(uint32_t id, QColor color)
 {
     StickerData* data = findSticker(id);
@@ -344,6 +396,25 @@ std::string StickerStorage::getFileName(StickerData* data)
 std::string StickerStorage::generateName()
 {
     return "sticker" + std::to_string(lastNameId++);
+}
+
+bool StickerStorage::isValidName(const std::string& name)
+{
+    QString value = QString::fromStdString(name);
+
+    if (value.isEmpty() || value != value.trimmed())
+        return false;
+
+    if (value == "." || value == ".." || value.endsWith('.'))
+        return false;
+
+    for (const QChar symbol : value)
+    {
+        if (symbol.unicode() < 32 || QString("<>:\"/\\|?*").contains(symbol))
+            return false;
+    }
+
+    return true;
 }
 
 void StickerStorage::loadDir(std::string path)

@@ -31,6 +31,7 @@ public:
     QString getName();
 
     void notifyTextChanged();
+    void notifyNameChanged(QString name);
     void notifyRaise();
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -45,6 +46,9 @@ private:
     void header_pressed(QMouseEvent* event);
     void header_released(QMouseEvent* event);
 
+    void startNameEditing();
+    void finishNameEditing(bool commit, bool releaseFocus);
+
     QFrame* header;
     QLineEdit* nameEdit;
     StickerEdit* textEdit;
@@ -53,6 +57,9 @@ private:
 
     uint32_t scalingSide;
     QPointF lastMousePos;
+
+    bool nameEditing;
+    QString nameBeforeEdit;
 
     QColor backgroundColor;
 };

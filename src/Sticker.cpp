@@ -36,6 +36,7 @@
 Sticker::Sticker(StickerWrapper* parent) : QFrame()
 {
     wrapper = parent;
+    nameEditing = false;
     // scalingSide = 0;
     
     setObjectName("Sticker");
@@ -106,6 +107,11 @@ void Sticker::notifyTextChanged()
     wrapper->notifyTextChanged();
 }
 
+void Sticker::notifyNameChanged(QString name)
+{
+    wrapper->notifyNameChanged(name);
+}
+
 void Sticker::notifyRaise()
 {
     wrapper->activateWindow();
@@ -129,6 +135,7 @@ bool Sticker::eventFilter(QObject* watched, QEvent* event)
     }
 
     if (watched == nameEdit &&
+        !nameEditing &&
         (
             event->type() == QEvent::MouseButtonPress
             || event->type() == QEvent::MouseButtonRelease
@@ -146,8 +153,44 @@ bool Sticker::eventFilter(QObject* watched, QEvent* event)
         }
     }
 
-    if (watched == nameEdit && event->type() == QEvent::MouseButtonDblClick)
+    if (watched == nameEdit &&
+        !nameEditing &&
+        event->type() == QEvent::MouseButtonDblClick)
+    {
+        QMouseEvent* mouseEvent = (QMouseEvent*)event;
+
+        if (mouseEvent->button() == Qt::LeftButton &&
+            !wrapper->wasDragged() &&
+            !nameEdit->text().isEmpty())
+            startNameEditing();
+
         return true;
+    }
+
+    if (watched == nameEdit && event->type() == QEvent::FocusOut && nameEditing)
+    {
+        finishNameEditing(true, false);
+        return false;
+    }
+
+    if (watched == nameEdit && event->type() == QEvent::KeyPress && nameEditing)
+    {
+        QKeyEvent* keyPress = (QKeyEvent*)event;
+
+        if (keyPress->key() == Qt::Key_Return || keyPress->key() == Qt::Key_Enter)
+        {
+            finishNameEditing(true, true);
+            event->accept();
+            return true;
+        }
+
+        if (keyPress->key() == Qt::Key_Escape)
+        {
+            finishNameEditing(false, true);
+            event->accept();
+            return true;
+        }
+    }
 
     if (event->type() == QEvent::KeyPress)
     {
@@ -263,6 +306,46 @@ void Sticker::header_released(QMouseEvent* event)
         return;
 
     wrapper->endDragging();
+}
+
+void Sticker::startNameEditing()
+{
+    if (nameEditing)
+        return;
+
+    nameEditing = true;
+    nameBeforeEdit = nameEdit->text();
+
+    nameEdit->setReadOnly(false);
+    nameEdit->setFocusPolicy(Qt::StrongFocus);
+    nameEdit->setFocus(Qt::MouseFocusReason);
+    nameEdit->selectAll();
+}
+
+void Sticker::finishNameEditing(bool commit, bool releaseFocus)
+{
+    if (!nameEditing)
+        return;
+
+    nameEditing = false;
+
+    nameEdit->setReadOnly(true);
+    nameEdit->setFocusPolicy(Qt::NoFocus);
+
+    QString name = nameEdit->text().trimmed();
+
+    if (!commit || name.isEmpty() || name == nameBeforeEdit)
+    {
+        nameEdit->setText(nameBeforeEdit);
+        if (releaseFocus)
+            setFocus();
+        return;
+    }
+
+    nameEdit->setText(name);
+    if (releaseFocus)
+        setFocus();
+    notifyNameChanged(name);
 }
 
 //Context menu

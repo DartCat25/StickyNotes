@@ -1,6 +1,7 @@
 #include "StickerWrapper.h"
 #include "ConfigManager.h"
 #include <qbitmap.h>
+#include <qapplication.h>
 #include <qcoreevent.h>
 #include <qdebug.h>
 #include <qevent.h>
@@ -39,6 +40,7 @@ StickerWrapper::StickerWrapper(uint32_t id, StackPos pos, QWidget* parent)
 : QGraphicsView(parent)
 {
     dragging = false;
+    dragged = false;
     angle = 0;
     stackPos = SP_FREE;
     applyingData = false;
@@ -168,6 +170,8 @@ void StickerWrapper::closeWindow()
 void StickerWrapper::startDragging(QPointF start)
 {
     lastMousePos = start;
+    dragOrigin = start;
+    dragged = false;
     QTransform rotInvert = QTransform();
     rotInvert.rotate(-angle);
 
@@ -296,6 +300,11 @@ void StickerWrapper::notifyTextChanged()
     emit textChanged(getText());
 }
 
+void StickerWrapper::notifyNameChanged(QString name)
+{
+    emit nameChanged(name);
+}
+
 #ifdef Q_OS_LINUX
 //Raw move to bypass screen limits
 void StickerWrapper::moveRaw(QPoint point)
@@ -407,6 +416,10 @@ void StickerWrapper::mouseMoveEvent(QMouseEvent *event)
         QPointF current = event->globalPosition();
         QPointF curPos;
         QPointF vec = current - lastMousePos;
+
+        if (!dragged &&
+            (current - dragOrigin).manhattanLength() >= QApplication::startDragDistance())
+            dragged = true;
 
         QPointF center = proxy->mapToScene(proxy->rect().center());
         
