@@ -87,6 +87,15 @@ bool StickerStorage::removeSticker(uint32_t id)
     if (watcher)
         watcher->ignore(oldPath);
 
+    if (QFile::exists(trashFile))
+    {
+        if (!QFile::remove(trashFile))
+        {
+            qDebug() << "Cannot remove old sticker from trash" << trashPath;
+            return false;            
+        }
+    }
+
     if (!QFile::rename(oldPath, trashFile))
     {
         qDebug() << "Cannot move sticker to trash" << oldPath;
