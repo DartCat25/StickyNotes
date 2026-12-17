@@ -19,6 +19,7 @@
 #include <QMenu>
 #include <QColorDialog>
 #include <QTimer>
+#include <QToolTip>
 #include <string>
 
 #define WIDTH 300
@@ -110,6 +111,12 @@ void Sticker::notifyTextChanged()
 void Sticker::notifyNameChanged(QString name)
 {
     wrapper->notifyNameChanged(name);
+}
+
+void Sticker::rejectName(QString reason)
+{
+    if (nameEditing)
+        nameError = reason;
 }
 
 void Sticker::notifyRaise()
@@ -306,25 +313,58 @@ void Sticker::finishNameEditing(bool commit, bool releaseFocus)
     if (!nameEditing)
         return;
 
-    nameEditing = false;
+    auto stopEditing = [this, releaseFocus]() {
+        nameEditing = false;
+        nameEdit->setReadOnly(true);
+        nameEdit->setFocusPolicy(Qt::NoFocus);
+        QToolTip::hideText();
 
-    nameEdit->setReadOnly(true);
-    nameEdit->setFocusPolicy(Qt::NoFocus);
+        if (releaseFocus)
+            setFocus();
+    };
 
     QString name = nameEdit->text().trimmed();
 
-    if (!commit || name.isEmpty() || name == nameBeforeEdit)
+    if (!commit || name == nameBeforeEdit)
     {
         nameEdit->setText(nameBeforeEdit);
-        if (releaseFocus)
-            setFocus();
+        stopEditing();
+        return;
+    }
+
+    if (name.isEmpty())
+    {
+        showNameError("Name cannot be empty");
         return;
     }
 
     nameEdit->setText(name);
-    if (releaseFocus)
-        setFocus();
+    nameError.clear();
     notifyNameChanged(name);
+
+    if (!nameError.isEmpty())
+    {
+        showNameError(nameError);
+        return;
+    }
+
+    stopEditing();
+}
+
+void Sticker::showNameError(QString reason)
+{
+    QToolTip::showText(
+        nameEdit->mapToGlobal(QPoint(0, nameEdit->height())),
+        reason,
+        nameEdit);
+
+    QTimer::singleShot(0, this, [this]() {
+        if (!nameEditing)
+            return;
+
+        nameEdit->setFocus(Qt::OtherFocusReason);
+        nameEdit->selectAll();
+    });
 }
 
 //Context menu

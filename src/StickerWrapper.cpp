@@ -254,6 +254,7 @@ QString StickerWrapper::getText() {return sticker->getText();}
 
 void StickerWrapper::setName(QString name) {sticker->setName(name);}
 QString StickerWrapper::getName() {return sticker->getName();}
+void StickerWrapper::rejectName(QString reason) {sticker->rejectName(reason);}
 
 // // Inner funcs
 

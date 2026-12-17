@@ -113,13 +113,35 @@ void StickerManager::onNameChanged(QString name)
     const StickerData* data = storage->getSticker(sticker->getId());
 
     if (!data)
+    {
+        sticker->rejectName("Cannot rename sticker");
         return;
+    }
 
-    std::string oldName = data->name;
+    StickerStorage::NameError error = storage->checkStickerName(
+        sticker->getId(), name.toStdString());
+
+    if (error == StickerStorage::NAME_EMPTY)
+    {
+        sticker->rejectName("Name cannot be empty");
+        return;
+    }
+
+    if (error == StickerStorage::NAME_INVALID)
+    {
+        sticker->rejectName("Name contains invalid characters");
+        return;
+    }
+
+    if (error == StickerStorage::NAME_DUPLICATE)
+    {
+        sticker->rejectName("A sticker with this name already exists");
+        return;
+    }
 
     if (!storage->setStickerName(sticker->getId(), name.toStdString()))
     {
-        sticker->setName(QString::fromStdString(oldName));
+        sticker->rejectName("Cannot rename sticker");
         return;
     }
 

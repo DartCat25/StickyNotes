@@ -58,6 +58,7 @@ public:
 
     void setName(QString name);
     QString getName();
+    void rejectName(QString reason);
 
     bool wasDragged() {return dragged;}
 

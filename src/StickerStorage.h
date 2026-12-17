@@ -10,6 +10,13 @@
 class StickerStorage : public QObject {
     Q_OBJECT
 public:
+    enum NameError {
+        NAME_OK,
+        NAME_EMPTY,
+        NAME_INVALID,
+        NAME_DUPLICATE
+    };
+
     StickerStorage(std::string path = defaultPath());
     ~StickerStorage();
 
@@ -27,6 +34,7 @@ public:
         float rotation);
 
     void setStickerText(uint32_t id, std::string text);
+    NameError checkStickerName(uint32_t id, const std::string& name) const;
     bool setStickerName(uint32_t id, std::string name);
     void setStickerColor(uint32_t id, QColor color);
     void setStickerStackPos(uint32_t id, StackPos pos);

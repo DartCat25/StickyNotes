@@ -135,6 +135,33 @@ void StickerStorage::setStickerText(uint32_t id, std::string text)
     save(data);
 }
 
+StickerStorage::NameError StickerStorage::checkStickerName(
+    uint32_t id,
+    const std::string& name) const
+{
+    QString value = QString::fromStdString(name);
+
+    if (value.trimmed().isEmpty())
+        return NAME_EMPTY;
+
+    if (!isValidName(name))
+        return NAME_INVALID;
+
+    for (const StickerData& sticker : stickers)
+    {
+        if (sticker.id == id)
+            continue;
+
+        if (QString::compare(
+                QString::fromStdString(sticker.name),
+                value,
+                Qt::CaseInsensitive) == 0)
+            return NAME_DUPLICATE;
+    }
+
+    return NAME_OK;
+}
+
 bool StickerStorage::setStickerName(uint32_t id, std::string name)
 {
     StickerData* data = findSticker(id);
@@ -145,22 +172,8 @@ bool StickerStorage::setStickerName(uint32_t id, std::string name)
     if (name == data->name)
         return true;
 
-    if (!isValidName(name))
+    if (checkStickerName(id, name) != NAME_OK)
         return false;
-
-    QString newName = QString::fromStdString(name);
-
-    for (const StickerData& sticker : stickers)
-    {
-        if (sticker.id == id)
-            continue;
-
-        if (QString::compare(
-                QString::fromStdString(sticker.name),
-                newName,
-                Qt::CaseInsensitive) == 0)
-            return false;
-    }
 
     QString oldPath = getFileName(data);
     QString newPath = QString::fromStdString(path + "/" + name + ".stk");

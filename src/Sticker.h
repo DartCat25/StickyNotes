@@ -32,6 +32,7 @@ public:
 
     void notifyTextChanged();
     void notifyNameChanged(QString name);
+    void rejectName(QString reason);
     void notifyRaise();
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -48,6 +49,7 @@ private:
 
     void startNameEditing();
     void finishNameEditing(bool commit, bool releaseFocus);
+    void showNameError(QString reason);
 
     QFrame* header;
     QLineEdit* nameEdit;
@@ -60,6 +62,7 @@ private:
 
     bool nameEditing;
     QString nameBeforeEdit;
+    QString nameError;
 
     QColor backgroundColor;
 };
