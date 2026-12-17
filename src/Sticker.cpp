@@ -66,6 +66,7 @@ Sticker::Sticker(StickerWrapper* parent) : QFrame()
     nameEdit->setReadOnly(true);
     nameEdit->setFrame(false);
     nameEdit->setFocusPolicy(Qt::NoFocus);
+    nameEdit->setContextMenuPolicy(Qt::NoContextMenu);
     nameEdit->installEventFilter(this);
 
     hbox->addWidget(nameEdit, 1);
