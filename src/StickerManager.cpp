@@ -314,6 +314,8 @@ void StickerManager::persistSticker(StickerWrapper* sticker)
 
     if (stored)
         sticker->setName(QString::fromStdString(stored->name));
+
+    stickers.insert(id, sticker);
 }
 
 StickerWrapper* StickerManager::createStickerAt(QPoint pos)
